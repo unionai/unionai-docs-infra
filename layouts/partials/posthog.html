@@ -101,7 +101,20 @@ window.FinsweetConsentPro.push(['consent', function (consentPro) {
       var params = new URLSearchParams(hash);
       params.set('ph_did', did);
       url.hash = params.toString();
+      // Decorate for this activation only. The Signup button opens a new tab, so a
+      // decorated href left on the page would forward the ID on a later click, even
+      // after consent is withdrawn. Restore the original once the click has navigated.
+      if (!link.hasAttribute('data-ph-href')) {
+        link.setAttribute('data-ph-href', link.getAttribute('href'));
+      }
       link.href = url.toString();
+      setTimeout(function () {
+        var original = link.getAttribute('data-ph-href');
+        if (original !== null) {
+          link.setAttribute('href', original);
+          link.removeAttribute('data-ph-href');
+        }
+      }, 0);
     } catch (e) {}
   }
   document.addEventListener('click', attachPostHogId, true);
