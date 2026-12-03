@@ -80,6 +80,47 @@ window.FinsweetConsentPro.push(['consent', function (consentPro) {
   consentPro.on('consent-updated', syncPostHog);
 }]);
 </script>
+<script>
+(function () {
+  var SIGNUP_HOSTS = /^signup\.(?:hosted\.unionai\.cloud|canary\.unionai\.cloud|cloud-staging\.union\.ai)$/;
+  var DISTINCT_ID_RE = /^[A-Za-z0-9_-]{8,128}$/;
+  function attachPostHogId(event) {
+    var target = event.target;
+    if (!target || !target.closest) return;
+    var link = target.closest('a[href]');
+    if (!link) return;
+    var ph = window.posthog;
+    if (!ph || !ph.__loaded || !ph.has_opted_in_capturing()) return;
+    var did = ph.get_distinct_id && ph.get_distinct_id();
+    if (typeof did !== 'string' || !DISTINCT_ID_RE.test(did)) return;
+    try {
+      var url = new URL(link.href, window.location.href);
+      if (url.protocol !== 'https:' || !SIGNUP_HOSTS.test(url.hostname)) return;
+      var hash = url.hash ? url.hash.slice(1) : '';
+      if (hash && !/(?:^|&)ph_did=/.test(hash)) return;
+      var params = new URLSearchParams(hash);
+      params.set('ph_did', did);
+      url.hash = params.toString();
+      // Decorate for this activation only. The Signup button opens a new tab, so a
+      // decorated href left on the page would forward the ID on a later click, even
+      // after consent is withdrawn. Restore the original once the click has navigated.
+      if (!link.hasAttribute('data-ph-href')) {
+        link.setAttribute('data-ph-href', link.getAttribute('href'));
+      }
+      link.href = url.toString();
+      setTimeout(function () {
+        var original = link.getAttribute('data-ph-href');
+        if (original !== null) {
+          link.setAttribute('href', original);
+          link.removeAttribute('data-ph-href');
+        }
+      }, 0);
+    } catch (e) {}
+  }
+  document.addEventListener('click', attachPostHogId, true);
+  document.addEventListener('auxclick', attachPostHogId, true);
+})();
+</script>
 {{- /* Docs only: hide ConsentPro's floating "open preferences" button. The docs footer carries a
        "Cookie preferences" link instead (partials/cookie-prefs.html), which opens the same
        dialog. The button lives in ConsentPro's open shadow root, which page CSS can't reach,
