@@ -80,6 +80,34 @@ window.FinsweetConsentPro.push(['consent', function (consentPro) {
   consentPro.on('consent-updated', syncPostHog);
 }]);
 </script>
+<script>
+(function () {
+  var SIGNUP_HOSTS = /^signup\.(?:hosted\.unionai\.cloud|canary\.unionai\.cloud|cloud-staging\.union\.ai)$/;
+  var DISTINCT_ID_RE = /^[A-Za-z0-9_-]{8,128}$/;
+  function attachPostHogId(event) {
+    var target = event.target;
+    if (!target || !target.closest) return;
+    var link = target.closest('a[href]');
+    if (!link) return;
+    var ph = window.posthog;
+    if (!ph || !ph.__loaded || !ph.has_opted_in_capturing()) return;
+    var did = ph.get_distinct_id && ph.get_distinct_id();
+    if (typeof did !== 'string' || !DISTINCT_ID_RE.test(did)) return;
+    try {
+      var url = new URL(link.href, window.location.href);
+      if (url.protocol !== 'https:' || !SIGNUP_HOSTS.test(url.hostname)) return;
+      var hash = url.hash ? url.hash.slice(1) : '';
+      if (hash && !/(?:^|&)ph_did=/.test(hash)) return;
+      var params = new URLSearchParams(hash);
+      params.set('ph_did', did);
+      url.hash = params.toString();
+      link.href = url.toString();
+    } catch (e) {}
+  }
+  document.addEventListener('click', attachPostHogId, true);
+  document.addEventListener('auxclick', attachPostHogId, true);
+})();
+</script>
 {{- /* Docs only: hide ConsentPro's floating "open preferences" button. The docs footer carries a
        "Cookie preferences" link instead (partials/cookie-prefs.html), which opens the same
        dialog. The button lives in ConsentPro's open shadow root, which page CSS can't reach,
