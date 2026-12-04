@@ -69,6 +69,28 @@ _ADMONITION_ALERTS = {
     "success": "TIP",
 }
 
+# An RST admonition directive, with optional text on the same line:
+# `.. warning::` or `.. note:: Mind the gap.`. Maps to the MkDocs type above
+# that renders the same way.
+_RST_ADMONITIONS = {
+    "attention": "warning",
+    "caution": "caution",
+    "danger": "danger",
+    "error": "failure",
+    "hint": "hint",
+    "important": "note",
+    "note": "note",
+    "tip": "tip",
+    "warning": "warning",
+}
+_RST_ADMONITION_RE = re.compile(
+    r"^(?P<indent> *)\.\. +(?P<kind>%s)::(?: +(?P<inline>\S.*?))? *$" % "|".join(_RST_ADMONITIONS),
+    re.IGNORECASE,
+)
+
+# The border of an RST simple table: two or more runs of `=` separated by spaces.
+_RST_TABLE_BORDER_RE = re.compile(r"^ *=+(?: +=+)+ *$")
+
 # Types whose body is normally a fenced code block. A blockquote would swallow
 # the fence, so these get a bold lead-in and keep the body as real Markdown.
 _ADMONITION_LEADINS = {
@@ -357,6 +379,144 @@ def convert_rst_roles(text: str) -> str:
     return "\n".join(out)
 
 
+def convert_rst_admonitions(text: str) -> str:
+    """
+    Rewrite RST admonition directives as MkDocs admonitions.
+
+    A docstring written for Sphinx marks a callout with a directive::
+
+        .. warning::
+
+           **Alpha.** This API can change in any release.
+
+    Markdown has no directive syntax, so the ``.. warning::`` line reaches the
+    page as literal text above an ordinary paragraph. Emit the MkDocs form
+    (``!!! warning`` over a four-space body) and let
+    ``format_three_exclamation_notes`` turn it into the alert the theme renders,
+    so both spellings share one rendering.
+
+    Text on the directive line is the body's first paragraph, as in RST. The
+    body is every following line indented past the directive. Directives that
+    are not admonitions (``.. code-block::``, ``.. deprecated:: 1.2``) and
+    anything inside a code fence are left alone.
+    """
+    lines = text.split("\n")
+    out: list[str] = []
+    in_fence = False
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        match = None if in_fence else _RST_ADMONITION_RE.match(line)
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+        if not match:
+            out.append(line)
+            i += 1
+            continue
+
+        col = len(match.group("indent"))
+        end = i + 1
+        while end < len(lines) and (not lines[end].strip() or _indent(lines[end]) > col):
+            end += 1
+        while end > i + 1 and not lines[end - 1].strip():
+            end -= 1
+        body = textwrap.dedent("\n".join(lines[i + 1:end])).strip("\n")
+        inline = match.group("inline")
+        if inline:
+            body = f"{inline}\n\n{body}" if body else inline
+
+        pad = " " * col
+        out += [pad + "!!! " + _RST_ADMONITIONS[match.group("kind").lower()], ""]
+        out += [pad + "    " + b if b.strip() else "" for b in body.split("\n")]
+        i = end
+    return "\n".join(out)
+
+
+def _simple_table_cells(line: str, starts: list[int]) -> list[str]:
+    """Split one row of an RST simple table at the columns its border marks."""
+    bounds = starts[1:] + [None]
+    return [line[a:b].strip() for a, b in zip(starts, bounds)]
+
+
+def convert_rst_simple_tables(text: str) -> str:
+    """
+    Turn RST simple tables into Markdown tables.
+
+    A simple table draws its columns with rows of ``=``::
+
+        ==========  ====================
+        You want    Call
+        ==========  ====================
+        A sandbox   ``env.session(name)``
+        ==========  ====================
+
+    Markdown reads the borders as text and runs every row into one paragraph.
+    The first border fixes the column positions. With three borders the rows
+    between the first two are the header; with two there is none, and the
+    Markdown header row is left empty. A row whose first cell is blank
+    continues the row above it, as in RST. Tables inside a code fence are left
+    alone, and so is a lone border with no closing one.
+    """
+    lines = text.split("\n")
+    out: list[str] = []
+    in_fence = False
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+        if in_fence or not _RST_TABLE_BORDER_RE.match(line):
+            out.append(line)
+            i += 1
+            continue
+
+        # The table runs to the last border before a blank line that follows one.
+        borders = [i]
+        end = i + 1
+        while end < len(lines):
+            if _RST_TABLE_BORDER_RE.match(lines[end]):
+                borders.append(end)
+            elif not lines[end].strip() and borders[-1] == end - 1 and len(borders) > 1:
+                break
+            end += 1
+        if len(borders) < 2:
+            out.append(line)
+            i += 1
+            continue
+        last = borders[-1]
+
+        starts = [m.start() for m in re.finditer(r"=+", line)]
+        header_end = borders[1] if len(borders) > 2 else i
+        rows: list[tuple[bool, list[str]]] = []
+        for n in range(i + 1, last):
+            if n in borders or not lines[n].strip():
+                continue
+            cells = _simple_table_cells(lines[n], starts)
+            is_header = n < header_end
+            if not cells[0] and rows and rows[-1][0] == is_header:
+                previous = rows[-1][1]
+                rows[-1] = (is_header, [f"{p} {c}".strip() for p, c in zip(previous, cells)])
+            else:
+                rows.append((is_header, cells))
+
+        pad = " " * _indent(line)
+        header = [cells for is_header, cells in rows if is_header]
+        body = [cells for is_header, cells in rows if not is_header]
+        if len(header) != 1:
+            # No header, or several header rows: Markdown allows exactly one.
+            body = header + body
+            header = [[""] * len(starts)]
+
+        def render(cells: list[str]) -> str:
+            return pad + "| " + " | ".join(c.replace("|", "\\|") for c in cells) + " |"
+
+        out.append(render(header[0]))
+        out.append(pad + "|" + "-|" * len(starts))
+        out += [render(cells) for cells in body]
+        i = last + 1
+    return "\n".join(out)
+
+
 class DocstringInfo(TypedDict):
     docstring: str
     params: ParamDict
@@ -402,6 +562,9 @@ def parse_docstring(docstring: str | None, source) -> Optional[DocstringInfo]:
     # Turn Sphinx cross-reference roles into Markdown code spans. Runs before
     # the admonition pass, while code fences are still at the line start.
     docstring = convert_rst_roles(docstring)
+
+    # RST admonition directives and simple tables, which Markdown reads as text.
+    docstring = convert_rst_simple_tables(convert_rst_admonitions(docstring))
 
     # Removes the special !!!! notes
     docstring = format_three_exclamation_notes(docstring)
@@ -622,7 +785,7 @@ def render_module_docstring(docstring: str | None) -> str | None:
 
     A module docstring is written to its page whole: nothing extracts its
     sections into tables. It still needs the same rewrites -- free-form
-    sections, RST roles, admonitions -- or it renders indented sections as
+    sections, RST roles, admonitions, tables -- or it renders indented sections as
     code and roles as literal ``:class:`` text. It skips the ``Example::``
     rewrite, which exists only to feed section extraction; its literal blocks
     are fenced instead.
@@ -634,6 +797,7 @@ def render_module_docstring(docstring: str | None) -> str | None:
     docstring = dedent_nested_sections(docstring)
     docstring = render_custom_sections(docstring)
     docstring = convert_rst_roles(docstring)
+    docstring = convert_rst_simple_tables(convert_rst_admonitions(docstring))
     docstring = format_three_exclamation_notes(docstring)
     return convert_rst_literal_blocks(docstring)
 
