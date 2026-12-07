@@ -166,6 +166,12 @@ function hideNotice(notice) {
 }
 
 window.addEventListener('DOMContentLoaded', () => {
+    // Not on the 404 page itself: from the second walk-up hop on, its URL
+    // carries `?404=` too, and it is about to redirect. Acting there would
+    // record the miss once per hop and clear the version-switch state before
+    // the page the walk-up lands on can read it.
+    if (document.querySelector('.four-o-four')) return;
+
     const url = new URL(window.location);
     const notice = document.querySelector('.four-notice');
     if (!notice) return;
