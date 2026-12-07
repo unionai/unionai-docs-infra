@@ -1,4 +1,5 @@
-// Display a banner when the user lands on a page after a 404 walk-up.
+// Display a banner when the user lands on a page after a 404 walk-up, and
+// record the miss in PostHog as one `docs_not_found` event (DOCP-149).
 //
 // The walk-up handler in four-o-four.html sets these query params on the
 // landed-on page:
@@ -209,6 +210,23 @@ window.addEventListener('DOMContentLoaded', () => {
                 pathName = parsed.pathname;
             }
         } catch (e) { /* invalid; pathName stays empty */ }
+    }
+
+    // Record the miss once, here on the page the walk-up landed on (DOCP-149).
+    // The 404 page itself sends no pageview: it redirects at once and is
+    // revisited for every missing level, so it would count one miss 4-7 times
+    // and lose events to the navigation. Before PostHog loads, `capture` queues
+    // on its stub; it sends nothing unless consent opted capturing in.
+    if (window.posthog && typeof window.posthog.capture === 'function') {
+        let reason = 'not_found';
+        if (isVariantSwitch) reason = 'variant_switch';
+        else if (isVersionSwitch) reason = 'version_switch';
+        window.posthog.capture('docs_not_found', {
+            missing_url: (originalUrl || '').slice(0, 2000),
+            missing_path: pathName.slice(0, 1000),
+            reason: reason,
+            landed_path: url.pathname,
+        });
     }
 
     // Title: "Page not found" by default; "Page not in <Variant>" on a

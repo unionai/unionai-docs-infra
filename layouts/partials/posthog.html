@@ -12,7 +12,8 @@
        3. The consent bridge, which opts PostHog in or out to match ConsentPro, on load and on
           every change.
 
-       Never ship PostHog without step 1. Keep all three in step with the website's copy.
+       Never ship PostHog without step 1. Keep all three in step with the website's copy,
+       apart from the one docs-only line in the init (no pageview on the 404 page).
 
        The banner's markup and CSS are not here: the runtime fetches www.union.ai/ (its
        `source`), lifts the banner out of that page and renders it in a shadow root. So it
@@ -50,6 +51,13 @@
         opt_out_capturing_by_default: true,
         opt_out_persistence_by_default: true,
         disable_session_recording: true,
+        {{- /* Docs only (DOCP-149): the 404 page is a transit page. Its walk-up script
+               redirects to the parent path at once, and lands back here for every missing
+               level, so an automatic pageview counted one broken link 4-7 times. The page
+               the walk-up lands on records the miss instead (`docs_not_found`, 404.js). */ -}}
+        {{- if eq .Layout "four-o-four" }}
+        capture_pageview: false,
+        {{- end }}
     })
 }
 </script>
