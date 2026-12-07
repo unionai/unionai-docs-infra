@@ -6,6 +6,9 @@
         if (document.location.search) {
             target.search = document.location.search;
         }
+        // Tells 404.js that this page is only passing through (the walk-up's
+        // last stop, the variant root, is one of these pages).
+        window.__docsRedirecting = true;
         document.location = target.toString();
     })();
 </script>

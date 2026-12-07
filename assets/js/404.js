@@ -1,4 +1,5 @@
-// Display a banner when the user lands on a page after a 404 walk-up.
+// Display a banner when the user lands on a page after a 404 walk-up, and
+// record the miss in PostHog as one `docs_not_found` event (DOCP-149).
 //
 // The walk-up handler in four-o-four.html sets these query params on the
 // landed-on page:
@@ -150,6 +151,35 @@ function abbreviatePath(fullText, maxChars) {
     return fullText.slice(0, head) + E + fullText.slice(fullText.length - tail);
 }
 
+// Send a PostHog event once capturing is allowed. PostHog starts opted out, and
+// the consent bridge (partials/posthog.html) opts it in only after the SDK has
+// loaded, so a capture sent at DOMContentLoaded would be dropped, most often on
+// a visitor's first page, which is where a broken external link lands them.
+// Poll on the bridge's schedule plus a margin, and again whenever consent
+// changes (a visitor who clicks Accept later); send at most once. If capturing
+// never opens (consent rejected, or PostHog not running on this host), send
+// nothing.
+function captureWhenAllowed(name, props) {
+    let sent = false;
+    let timer = null;
+    function poll(tries) {
+        if (sent) return;
+        const ph = window.posthog;
+        if (ph && ph.__loaded && typeof ph.has_opted_in_capturing === 'function'
+                && ph.has_opted_in_capturing()) {
+            sent = true;
+            ph.capture(name, props);
+            return;
+        }
+        if (tries < 75) timer = setTimeout(() => poll(tries + 1), 200);
+    }
+    poll(0);
+    window.FinsweetConsentPro = window.FinsweetConsentPro || [];
+    window.FinsweetConsentPro.push(['consent', (consentPro) => {
+        consentPro.on('consent-updated', () => { clearTimeout(timer); poll(0); });
+    }]);
+}
+
 function showNotice(notice) {
     notice.hidden = false;
     // Force a reflow so the transition runs from the initial transform/opacity.
@@ -165,6 +195,13 @@ function hideNotice(notice) {
 }
 
 window.addEventListener('DOMContentLoaded', () => {
+    // Not on a page that is only passing through: the 404 page itself (from the
+    // second walk-up hop on, its URL carries `?404=` too) and a page that the
+    // `redirect` shortcode is sending on, with the query string, such as the
+    // variant root. Acting there would record the miss once per hop and clear
+    // the switch state before the page the walk-up lands on can read it.
+    if (document.querySelector('.four-o-four') || window.__docsRedirecting) return;
+
     const url = new URL(window.location);
     const notice = document.querySelector('.four-notice');
     if (!notice) return;
@@ -210,6 +247,29 @@ window.addEventListener('DOMContentLoaded', () => {
             }
         } catch (e) { /* invalid; pathName stays empty */ }
     }
+
+    // The walk-up's parameters have done their job: drop them from the address
+    // bar, so a reload or a version switch from this page (which keeps the
+    // query string) doesn't report the same miss again.
+    const WALKUP_PARAMS = ['404', 'source', 'variant', 'targetVariant', 'origin'];
+    if (WALKUP_PARAMS.some((k) => url.searchParams.has(k))) {
+        const clean = new URL(url);
+        WALKUP_PARAMS.forEach((k) => clean.searchParams.delete(k));
+        try { history.replaceState(history.state, '', clean.toString()); } catch (e) { /* noop */ }
+    }
+
+    // Record the miss once, here on the page the walk-up landed on (DOCP-149).
+    // The 404 page itself sends no pageview: it redirects at once and is
+    // revisited for every missing level, so it would count one miss 4-7 times.
+    let reason = 'not_found';
+    if (isVariantSwitch) reason = 'variant_switch';
+    else if (isVersionSwitch) reason = 'version_switch';
+    captureWhenAllowed('docs_not_found', {
+        missing_url: (originalUrl || '').slice(0, 2000),
+        missing_path: pathName.slice(0, 1000),
+        reason: reason,
+        landed_path: url.pathname,
+    });
 
     // Title: "Page not found" by default; "Page not in <Variant>" on a
     // cross-variant switch and "Page not in <version>" on a cross-version one
