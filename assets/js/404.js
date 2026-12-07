@@ -151,6 +151,25 @@ function abbreviatePath(fullText, maxChars) {
     return fullText.slice(0, head) + E + fullText.slice(fullText.length - tail);
 }
 
+// Send a PostHog event once capturing is allowed. PostHog starts opted out, and
+// the consent bridge (partials/posthog.html) opts it in only after the SDK has
+// loaded, so a capture sent at DOMContentLoaded would be dropped, most often on
+// a visitor's first page, which is where a broken external link lands them.
+// Poll on the bridge's schedule plus a margin; if capturing never opens
+// (consent rejected, or PostHog not running on this host), send nothing.
+function captureWhenAllowed(name, props) {
+    let tries = 0;
+    (function attempt() {
+        const ph = window.posthog;
+        if (ph && ph.__loaded && typeof ph.has_opted_in_capturing === 'function'
+                && ph.has_opted_in_capturing()) {
+            ph.capture(name, props);
+            return;
+        }
+        if (tries++ < 75) setTimeout(attempt, 200);
+    })();
+}
+
 function showNotice(notice) {
     notice.hidden = false;
     // Force a reflow so the transition runs from the initial transform/opacity.
@@ -166,11 +185,12 @@ function hideNotice(notice) {
 }
 
 window.addEventListener('DOMContentLoaded', () => {
-    // Not on the 404 page itself: from the second walk-up hop on, its URL
-    // carries `?404=` too, and it is about to redirect. Acting there would
-    // record the miss once per hop and clear the version-switch state before
-    // the page the walk-up lands on can read it.
-    if (document.querySelector('.four-o-four')) return;
+    // Not on a page that is only passing through: the 404 page itself (from the
+    // second walk-up hop on, its URL carries `?404=` too) and a page that the
+    // `redirect` shortcode is sending on, with the query string, such as the
+    // variant root. Acting there would record the miss once per hop and clear
+    // the switch state before the page the walk-up lands on can read it.
+    if (document.querySelector('.four-o-four') || window.__docsRedirecting) return;
 
     const url = new URL(window.location);
     const notice = document.querySelector('.four-notice');
@@ -218,22 +238,28 @@ window.addEventListener('DOMContentLoaded', () => {
         } catch (e) { /* invalid; pathName stays empty */ }
     }
 
+    // The walk-up's parameters have done their job: drop them from the address
+    // bar, so a reload or a version switch from this page (which keeps the
+    // query string) doesn't report the same miss again.
+    const WALKUP_PARAMS = ['404', 'source', 'variant', 'targetVariant', 'origin'];
+    if (WALKUP_PARAMS.some((k) => url.searchParams.has(k))) {
+        const clean = new URL(url);
+        WALKUP_PARAMS.forEach((k) => clean.searchParams.delete(k));
+        try { history.replaceState(history.state, '', clean.toString()); } catch (e) { /* noop */ }
+    }
+
     // Record the miss once, here on the page the walk-up landed on (DOCP-149).
     // The 404 page itself sends no pageview: it redirects at once and is
-    // revisited for every missing level, so it would count one miss 4-7 times
-    // and lose events to the navigation. Before PostHog loads, `capture` queues
-    // on its stub; it sends nothing unless consent opted capturing in.
-    if (window.posthog && typeof window.posthog.capture === 'function') {
-        let reason = 'not_found';
-        if (isVariantSwitch) reason = 'variant_switch';
-        else if (isVersionSwitch) reason = 'version_switch';
-        window.posthog.capture('docs_not_found', {
-            missing_url: (originalUrl || '').slice(0, 2000),
-            missing_path: pathName.slice(0, 1000),
-            reason: reason,
-            landed_path: url.pathname,
-        });
-    }
+    // revisited for every missing level, so it would count one miss 4-7 times.
+    let reason = 'not_found';
+    if (isVariantSwitch) reason = 'variant_switch';
+    else if (isVersionSwitch) reason = 'version_switch';
+    captureWhenAllowed('docs_not_found', {
+        missing_url: (originalUrl || '').slice(0, 2000),
+        missing_path: pathName.slice(0, 1000),
+        reason: reason,
+        landed_path: url.pathname,
+    });
 
     // Title: "Page not found" by default; "Page not in <Variant>" on a
     // cross-variant switch and "Page not in <version>" on a cross-version one
