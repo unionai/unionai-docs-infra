@@ -155,19 +155,29 @@ function abbreviatePath(fullText, maxChars) {
 // the consent bridge (partials/posthog.html) opts it in only after the SDK has
 // loaded, so a capture sent at DOMContentLoaded would be dropped, most often on
 // a visitor's first page, which is where a broken external link lands them.
-// Poll on the bridge's schedule plus a margin; if capturing never opens
-// (consent rejected, or PostHog not running on this host), send nothing.
+// Poll on the bridge's schedule plus a margin, and again whenever consent
+// changes (a visitor who clicks Accept later); send at most once. If capturing
+// never opens (consent rejected, or PostHog not running on this host), send
+// nothing.
 function captureWhenAllowed(name, props) {
-    let tries = 0;
-    (function attempt() {
+    let sent = false;
+    let timer = null;
+    function poll(tries) {
+        if (sent) return;
         const ph = window.posthog;
         if (ph && ph.__loaded && typeof ph.has_opted_in_capturing === 'function'
                 && ph.has_opted_in_capturing()) {
+            sent = true;
             ph.capture(name, props);
             return;
         }
-        if (tries++ < 75) setTimeout(attempt, 200);
-    })();
+        if (tries < 75) timer = setTimeout(() => poll(tries + 1), 200);
+    }
+    poll(0);
+    window.FinsweetConsentPro = window.FinsweetConsentPro || [];
+    window.FinsweetConsentPro.push(['consent', (consentPro) => {
+        consentPro.on('consent-updated', () => { clearTimeout(timer); poll(0); });
+    }]);
 }
 
 function showNotice(notice) {
