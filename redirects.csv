@@ -113,6 +113,7 @@ docs.union.ai/byoc/user-guide/platform-architecture,https://www.union.ai/docs/v1
 docs.union.ai/byoc/user-guide/union-overview,https://www.union.ai/docs/v2/union/user-guide/get-started/,301,TRUE,TRUE,TRUE,TRUE
 docs.union.ai/concepts,https://www.union.ai/docs/v2/union/user-guide/get-started/core-concepts/,301,TRUE,TRUE,TRUE,TRUE
 docs.union.ai/core-concepts,https://www.union.ai/docs/v2/union/user-guide/get-started/core-concepts/,301,TRUE,TRUE,TRUE,FALSE
+docs.union.ai/core-concepts/tasks,https://www.union.ai/docs/v2/union/user-guide/get-started/core-concepts/tasks/,301,TRUE,TRUE,TRUE,FALSE
 docs.union.ai/core-concepts/tasks/task-software-environment/imagespec,https://www.union.ai/docs/v2/union/user-guide/tasks/task-configuration/container-images/,301,TRUE,TRUE,TRUE,TRUE
 docs.union.ai/core-concepts/tasks/task-software-environment/imagespec-with-ecr,https://www.union.ai/docs/v2/union/user-guide/tasks/task-configuration/container-images/,301,TRUE,TRUE,TRUE,TRUE
 docs.union.ai/core-concepts/tasks/task-software-environment/imagespec-with-gar,https://www.union.ai/docs/v2/union/user-guide/tasks/task-configuration/container-images/,301,TRUE,TRUE,TRUE,TRUE
