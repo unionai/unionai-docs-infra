@@ -1,13 +1,8 @@
 ---
 paths:
   - "tools/llms_generator/**"
-  - "unionai-docs-infra/tools/llms_generator/**"
-  - "content/community/contributing-docs/llm-docs.md"
-  - "content/api-reference/flyte-context.md"
   - "layouts/_default/single.md"
   - "layouts/_default/list.md"
-  - "unionai-docs-infra/layouts/_default/single.md"
-  - "unionai-docs-infra/layouts/_default/list.md"
 ---
 
 # The agent-facing markdown surface
@@ -40,5 +35,5 @@ correctly in HTML but resolves badly to markdown **degrades the agent surface wi
 the visible site**, so nothing on the page will look wrong.
 
 Readers can also request markdown at the ordinary URL with `Accept: text/markdown` (a Cloudflare
-transform rule, so the browser URL does not change). Keep `api-reference/flyte-context.md` — the
+transform rule, so the browser URL does not change). Keep `unionai-docs`' `content/api-reference/flyte-context.md` — the
 reader-facing description — consistent with any pipeline change.

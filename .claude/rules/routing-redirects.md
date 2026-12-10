@@ -1,12 +1,8 @@
 ---
 paths:
   - "redirects.csv"
-  - "unionai-docs-infra/redirects.csv"
   - "ROUTING-ARCHITECTURE.md"
-  - "unionai-docs-infra/ROUTING-ARCHITECTURE.md"
   - "scripts/build_versions.sh"
-  - "unionai-docs-infra/scripts/build_versions.sh"
-  - "content/community/contributing-docs/redirects.md"
 ---
 
 # Routing and redirects
