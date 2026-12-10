@@ -1,11 +1,8 @@
 ---
 paths:
   - "tools/algolia_indexer/**"
-  - "unionai-docs-infra/tools/algolia_indexer/**"
   - "layouts/partials/search.html"
-  - "unionai-docs-infra/layouts/partials/search.html"
   - "SITEMAPS-AND-SEARCH.md"
-  - "unionai-docs-infra/SITEMAPS-AND-SEARCH.md"
 ---
 
 # On-site search and Ask AI

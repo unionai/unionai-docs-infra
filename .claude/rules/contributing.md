@@ -1,6 +1,6 @@
-# Contributing to the docs repos
+# Contributing to unionai-docs-infra
 
-Applies to every change in `unionai-docs` and `unionai-docs-infra`.
+Applies to every change in this repo.
 
 ## With the Docsy plugin, changes on GitHub go through Docsy
 
@@ -11,34 +11,35 @@ commenting, marking ready, merging (`merge_pr`) and dispatching a cut (`run_work
 with its own GitHub App, signs off its commits, and logs on the PR who directed each action. The
 plugin's guard redirects the `gh` and `git push` forms to these tools.
 
-The rest of the work stays local. Read from `origin/<branch>`, edit in a worktree branched off it
-(`git worktree add -b <you>/<topic> ../unionai-docs-<topic> origin/main`), and run the checks
-there (`make check-links`, markdownlint, cspell). Then hand Docsy the finished files.
+The rest of the work stays local. Work in this repo's own clone, not through the submodule inside a
+`unionai-docs` checkout. Read from `origin/main`, edit in a worktree branched off it
+(`git worktree add -b <you>/<topic> ../unionai-docs-infra-<topic> origin/main`), and run the tests
+there (`uv run --with pytest --with pyyaml pytest tests/ -ra`). Then hand Docsy the finished files.
 
-Docsy can't edit a file over 1 MB in place, and `redirects.csv` in `unionai-docs-infra` is one.
-Ask the person before using `gh` for it.
+Docsy can't edit a file over 1 MB in place, and `redirects.csv` is one. Ask the person before using
+`gh` for it.
 
 Without the plugin, use git and `gh` as usual, following the rules below.
 
-## Sign off every commit
+## What a merge needs
 
-`git commit -s`. **"Check DCO" is a required status check on protected `main`** — a commit
-without a `Signed-off-by` trailer cannot merge. Repairing after the fact means
-`git rebase --signoff <base>` and a force-push, so sign off the first time.
+**`pytest` is the required status check on `main`**, so run the tests before handing over. PRs
+merge by squash only. Sign off commits (`git commit -s`) as in `unionai-docs`, where "Check DCO"
+is required; Docsy signs off its own.
 
-## Target the right branch
+## One line, `main`
 
-`main` carries v2, `v1` carries v1. `block-v1-to-main` exists to catch a v1 PR retargeted at the
-wrong line. Never commit directly to either; branch first.
+This repo has no `v1` branch: `unionai-docs` `main` (v2) and `v1` both pin commits of `main`. Never
+commit directly to it; branch first.
+
+## A merge here ships nothing until a pointer moves
+
+`unionai-docs` pins this repo by commit, and bumping that pointer is the promotion gate that ships
+infra to production. A merged change is live only once a `unionai-docs` branch bumps its pointer:
+`main` for v2, `v1` for v1. Bumping is a deliberate act in `unionai-docs`, never a side effect.
 
 ## A local checkout is not evidence until you fetch
 
-These repos move weekly and clones drift silently. Read from `origin/<branch>` —
+These repos move weekly and clones drift silently. Read from `origin/main` —
 `git show origin/main:path`, `git grep pat origin/main -- path` — not the working tree. Fetching
 alone does not move `HEAD`, so a fetched-but-unmerged checkout looks exactly like a current one.
-
-## Do not sweep the submodule pointers into a commit
-
-`unionai-docs` pins `unionai-docs-infra` and `unionai-examples` by commit. A modified pointer in
-`git status` is usually incidental. Stage files explicitly; bumping a pointer is a deliberate act
-(it is the promotion gate that ships infra to production), never a side effect.
