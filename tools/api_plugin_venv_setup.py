@@ -30,6 +30,8 @@ from _repo import get_repo_root
 REPO_ROOT = get_repo_root()
 CONFIG_FILE = REPO_ROOT / "api-packages.toml"
 
+DEFAULT_PYTHON = "3.12"
+
 # Build artefacts carry a copy of pyproject.toml; never resolve a plugin into one.
 SKIP_DIRS = frozenset({"build", "dist", ".venv", "venv", "node_modules", "__pycache__", ".git"})
 
@@ -108,12 +110,24 @@ def _substitute_local_flyte(packages: list[str], sdk_path: str) -> list[str]:
     return result
 
 
-def resolve_plugin_packages(plugin_name: str) -> list[str]:
-    config = load_config()
-    plugin = next((p for p in config.get("plugins", []) if p.get("name") == plugin_name), None)
+def find_plugin(plugin_name: str) -> dict:
+    plugin = next((p for p in load_config().get("plugins", []) if p.get("name") == plugin_name), None)
     if plugin is None:
         raise ValueError(f"No plugin named '{plugin_name}' found in api-packages.toml")
+    return plugin
 
+
+def plugin_python(plugin: dict) -> str:
+    """Python version to build a plugin's venv with.
+
+    A plugin whose `requires-python` excludes the default needs its own `python`
+    entry. Without one the install does not fail: uv falls back to the newest
+    release that still supports the default, and the docs stay on it (DOCP-153).
+    """
+    return plugin.get("python", DEFAULT_PYTHON)
+
+
+def resolve_plugin_packages(plugin: dict) -> list[str]:
     if plugin.get("install"):
         packages = shlex.split(plugin["install"])
     elif plugin.get("extras"):
@@ -204,13 +218,14 @@ def main() -> None:
         parser.error("--name and --venv-dir are required")
 
     venv_dir = Path(args.venv_dir)
-    packages = resolve_plugin_packages(args.name)
+    plugin = find_plugin(args.name)
+    packages = resolve_plugin_packages(plugin)
 
     if venv_dir.exists():
         shutil.rmtree(venv_dir)
 
     print(f"Creating isolated plugin venv for {args.name} at {venv_dir}...")
-    subprocess.run(["uv", "venv", "--python", "3.12", str(venv_dir)], check=True)
+    subprocess.run(["uv", "venv", "--python", plugin_python(plugin), str(venv_dir)], check=True)
 
     print(f"Installing {len(packages)} packages: {' '.join(packages)}")
     subprocess.run(
