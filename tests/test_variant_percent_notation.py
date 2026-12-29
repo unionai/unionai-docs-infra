@@ -69,3 +69,17 @@ def test_twin_still_strips_angle_form():
     content = "A\n{{< variant union >}}\nUnion only.\n{{< /variant >}}\nB\n"
     assert _twin(content, "union") == "A\nUnion only.\nB\n"
     assert _twin(content, "flyte") == "A\n\nB\n"
+
+
+INLINE = "- 1M tasks created{{< variant union >}} (exceeds UI limit){{< /variant >}}\n"
+
+
+def test_twin_keeps_leading_space_of_inline_angle_form():
+    assert _twin(INLINE, "union") == "- 1M tasks created (exceeds UI limit)\n"
+    assert _twin(INLINE, "flyte") == "- 1M tasks created\n"
+
+
+def test_twin_keeps_trailing_space_of_inline_angle_form():
+    content = "Run {{< variant union >}}managed {{< /variant >}}tasks.\n"
+    assert _twin(content, "union") == "Run managed tasks.\n"
+    assert _twin(content, "flyte") == "Run tasks.\n"
