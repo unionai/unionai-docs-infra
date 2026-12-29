@@ -441,7 +441,10 @@ class ShortcodeProcessor:
 
             if not should_include:
                 return ""
-            return variant_content if match.group('delim') == '%' else variant_content.strip()
+            # Only a block's surrounding newlines are layout. Inline, the spaces are the text's own.
+            if match.group('delim') == '%' or '\n' not in variant_content:
+                return variant_content
+            return variant_content.strip()
 
         return re.sub(pattern, replace_variant, content, flags=re.DOTALL)
 
